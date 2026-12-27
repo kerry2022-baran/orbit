@@ -1,0 +1,29 @@
+name: Orbit
+options:
+  deploymentTarget:
+    iOS: "12.0"
+targets:
+  Orbit:
+    type: application
+    platform: iOS
+    sources:
+      - AppDelegate.swift
+      - Store.swift
+      - Theme.swift
+      - Transition.swift
+      - HomeViewController.swift
+      - FocusViewController.swift
+      - LogViewController.swift
+      - LaunchScreen.storyboard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.orbit
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Orbit:
+    build:
+      targets:
+        Orbit: all
