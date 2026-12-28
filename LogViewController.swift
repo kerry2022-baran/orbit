@@ -3,7 +3,7 @@ import UIKit
 final class LogViewController: SheetViewController {
     override func build() {
         let w = view.bounds.width
-        view.addSubview(makeLabel("Flight log", 28, .heavy, frame: CGRect(x: 24, y: 36, width: 240, height: 36)))
+        view.addSubview(makeLabel("Журнал полётов", 28, .heavy, frame: CGRect(x: 24, y: 36, width: 240, height: 36)))
 
         var skeletons: [UIView] = []
         for frame in [CGRect(x: 20, y: 96, width: w - 40, height: 220),
@@ -39,13 +39,14 @@ final class LogViewController: SheetViewController {
         chart.enter(delay: 0)
 
         let week = Store.shared.week
-        let top = CGFloat(max(1, week.map { $0.minutes }.max() ?? 1))
+        let top = CGFloat(max(1, week.map { $0.seconds }.max() ?? 1))
         let formatter = DateFormatter()
-        formatter.dateFormat = "EEEEE"
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "EE"
         let step = (w - 72) / 7
         for (i, item) in week.enumerated() {
             let x = 16 + CGFloat(i) * step + (step - 22) / 2
-            let height = max(8, 140 * CGFloat(item.minutes) / top)
+            let height = max(8, 140 * CGFloat(item.seconds) / top)
             let bar = GradientView(frame: CGRect(x: x, y: 180 - height, width: 22, height: height),
                                    colors: Mission.all[1].colors)
             bar.layer.cornerRadius = min(11, height / 2)
@@ -54,7 +55,7 @@ final class LogViewController: SheetViewController {
                                 frame: CGRect(x: x, y: 188, width: 22, height: 16))
             day.textAlignment = .center
             chart.content.addSubview(day)
-            let value = makeLabel("\(item.minutes)", 11, .medium, alpha: 0.8,
+            let value = makeLabel(item.seconds == 0 ? "0" : item.seconds < 60 ? "\(item.seconds)с" : "\(item.seconds / 60)м", 11, .medium, alpha: 0.8,
                                   frame: CGRect(x: x - 6, y: 160 - height, width: 34, height: 14))
             value.textAlignment = .center
             chart.content.addSubview(value)
@@ -66,26 +67,40 @@ final class LogViewController: SheetViewController {
                            initialSpringVelocity: 0.5, options: [], animations: { bar.transform = .identity })
         }
 
+        if Store.shared.sessions.isEmpty {
+            let empty = makeLabel("Сессий пока нет. Запусти первую миссию.", 15, .medium, alpha: 0.6,
+                                  frame: CGRect(x: 20, y: 344, width: w - 40, height: 22))
+            empty.textAlignment = .center
+            view.addSubview(empty)
+        }
         let time = DateFormatter()
+        time.locale = Locale(identifier: "ru_RU")
         time.dateStyle = .medium
         for (i, session) in Store.shared.sessions.suffix(4).reversed().enumerated() {
             let mission = Mission.all[session.mission]
             let row = GlassView(frame: CGRect(x: 20, y: 336 + CGFloat(i) * 74, width: w - 40, height: 62), live: false)
-            let orb = planet(26, mission.colors)
+            let orb = planet(26, seed: session.seed)
             orb.center = CGPoint(x: 34, y: 31)
             row.content.addSubview(orb)
-            row.content.addSubview(makeLabel(mission.name, 17, .bold, frame: CGRect(x: 62, y: 10, width: 180, height: 22)))
+            row.content.addSubview(makeLabel("\(session.name), \(mission.name.lowercased())", 16, .bold, frame: CGRect(x: 62, y: 10, width: 200, height: 22)))
             row.content.addSubview(makeLabel(time.string(from: session.date), 12, .medium, alpha: 0.6,
                                              frame: CGRect(x: 62, y: 34, width: 180, height: 16)))
-            let minutes = makeLabel("\(mission.minutes) min", 15, .semibold,
+            let minutes = makeLabel(durationText(mission.seconds), 15, .semibold,
                                     frame: CGRect(x: w - 136, y: 20, width: 80, height: 22))
             minutes.textAlignment = .right
             row.content.addSubview(minutes)
-            view.addSubview(row)
-            row.enter(delay: 0.2 + Double(i) * 0.08)
+            let tap = PressControl(frame: row.frame)
+            row.frame.origin = .zero
+            tap.embed(row)
+            tap.action = { [weak self, weak tap] in
+                guard let self = self, let tap = tap, self.presentedViewController == nil else { return }
+                self.present(PlanetViewController(session: session, origin: tap.center), animated: true)
+            }
+            view.addSubview(tap)
+            tap.enter(delay: 0.2 + Double(i) * 0.08)
         }
         // Keep the close button above the new content.
-        if let close = view.subviews.first(where: { $0.accessibilityLabel == "Close" }) {
+        if let close = view.subviews.first(where: { $0.accessibilityLabel == "Закрыть" }) {
             view.bringSubviewToFront(close)
         }
     }

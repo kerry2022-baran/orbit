@@ -40,8 +40,24 @@ final class GradientView: UIView {
     }
 
     static func aurora(_ frame: CGRect) -> GradientView {
-        let view = GradientView(frame: frame, colors: [UIColor(hex: 0x1B1464), UIColor(hex: 0x070B24), UIColor(hex: 0x3B0F52)])
-        view.drift(to: [UIColor(hex: 0x063B5C), UIColor(hex: 0x120A38), UIColor(hex: 0x14105A)])
+        let view = GradientView(frame: frame, colors: [UIColor(hex: 0x262626), UIColor(hex: 0x000000), UIColor(hex: 0x141414)])
+        view.drift(to: [UIColor(hex: 0x000000), UIColor(hex: 0x1C1C1C), UIColor(hex: 0x000000)])
+        for i in 0..<70 {
+            let star = CALayer()
+            let size = CGFloat(i % 3 + 1)
+            star.frame = CGRect(x: .random(in: 0...frame.width), y: .random(in: 0...frame.height), width: size, height: size)
+            star.cornerRadius = size / 2
+            star.backgroundColor = UIColor.white.cgColor
+            let twinkle = CABasicAnimation(keyPath: "opacity")
+            twinkle.fromValue = 0.1
+            twinkle.toValue = 0.8
+            twinkle.duration = .random(in: 0.8...2.5)
+            twinkle.autoreverses = true
+            twinkle.repeatCount = .infinity
+            twinkle.isRemovedOnCompletion = false
+            star.add(twinkle, forKey: "twinkle")
+            view.layer.addSublayer(star)
+        }
         return view
     }
 }
@@ -116,13 +132,94 @@ extension UIView {
     }
 }
 
-func planet(_ size: CGFloat, _ colors: [UIColor]) -> GradientView {
-    let view = GradientView(frame: CGRect(x: 0, y: 0, width: size, height: size), colors: colors)
-    view.layer.cornerRadius = size / 2
-    view.layer.shadowColor = colors[0].cgColor
-    view.layer.shadowOpacity = 0.9
-    view.layer.shadowRadius = size / 3
+private func surface(_ seed: Int, _ d: CGFloat) -> UIImage {
+    var state = UInt64(seed + 11)
+    func rnd() -> CGFloat {
+        state = (state &* 1103515245 &+ 12345) % 2147483648
+        return CGFloat(state >> 8) / CGFloat(1 << 23)
+    }
+    let w = d * 2
+    return UIGraphicsImageRenderer(size: CGSize(width: w, height: d)).image { ctx in
+        UIColor(white: 0.62, alpha: 1).setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: d))
+        if seed % 3 == 1 {
+            var y: CGFloat = 0
+            while y < d {
+                let h = d * (0.03 + 0.1 * rnd())
+                UIColor(white: 0.3 + 0.65 * rnd(), alpha: 1).setFill()
+                ctx.fill(CGRect(x: 0, y: y, width: w, height: h))
+                y += h
+            }
+        }
+        for _ in 0..<45 {
+            let r = d * (0.015 + 0.09 * rnd() * rnd())
+            let x = rnd() * w
+            let y = rnd() * d
+            let tone = 0.2 + 0.7 * rnd()
+            for shift in [-w, 0, w] {
+                UIColor(white: tone, alpha: 0.6).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: x + shift - r, y: y - r, width: r * 2, height: r * 1.7))
+            }
+        }
+    }
+}
+
+private func shade(_ d: CGFloat) -> UIImage {
+    return UIGraphicsImageRenderer(size: CGSize(width: d, height: d)).image { ctx in
+        let colors = [UIColor(white: 1, alpha: 0.25).cgColor, UIColor(white: 0, alpha: 0.1).cgColor,
+                      UIColor(white: 0, alpha: 0.95).cgColor] as CFArray
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                        locations: [0, 0.45, 1]) else { return }
+        let light = CGPoint(x: d * 0.3, y: d * 0.28)
+        ctx.cgContext.drawRadialGradient(gradient, startCenter: light, startRadius: 0, endCenter: light,
+                                         endRadius: d * 0.85, options: .drawsAfterEndLocation)
+    }
+}
+
+/// A spinning procedural planet. The seed decides its surface and rings.
+func planet(_ d: CGFloat, seed: Int) -> UIView {
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: d, height: d))
+    view.isUserInteractionEnabled = false
+    view.layer.shadowColor = UIColor.white.cgColor
+    view.layer.shadowOpacity = 0.35
+    view.layer.shadowRadius = d / 7
     view.layer.shadowOffset = .zero
     view.layer.shadowPath = UIBezierPath(ovalIn: view.bounds).cgPath
+
+    let globe = UIView(frame: view.bounds)
+    globe.layer.cornerRadius = d / 2
+    globe.clipsToBounds = true
+    let strip = UIView(frame: CGRect(x: 0, y: 0, width: d * 4, height: d))
+    let texture = surface(seed, d)
+    for i in 0..<2 {
+        let image = UIImageView(image: texture)
+        image.frame.origin.x = CGFloat(i) * d * 2
+        strip.addSubview(image)
+    }
+    let spin = CABasicAnimation(keyPath: "transform.translation.x")
+    spin.toValue = -d * 2
+    spin.duration = 24
+    spin.repeatCount = .infinity
+    spin.isRemovedOnCompletion = false
+    strip.layer.add(spin, forKey: "spin")
+    globe.addSubview(strip)
+    globe.addSubview(UIImageView(image: shade(d)))
+    view.addSubview(globe)
+
+    if seed % 3 == 2 {
+        for front in [false, true] {
+            let arc = UIBezierPath(arcCenter: .zero, radius: d * 0.82, startAngle: front ? 0 : .pi,
+                                   endAngle: front ? .pi : .pi * 2, clockwise: true)
+            arc.apply(CGAffineTransform(scaleX: 1, y: 0.28))
+            arc.apply(CGAffineTransform(rotationAngle: -0.3))
+            arc.apply(CGAffineTransform(translationX: d / 2, y: d / 2))
+            let ring = CAShapeLayer()
+            ring.path = arc.cgPath
+            ring.fillColor = nil
+            ring.strokeColor = UIColor(white: 0.85, alpha: 0.8).cgColor
+            ring.lineWidth = max(1, d * 0.05)
+            view.layer.insertSublayer(ring, at: front ? UInt32(view.layer.sublayers?.count ?? 0) : 0)
+        }
+    }
     return view
 }

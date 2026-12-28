@@ -12,6 +12,7 @@ final class FocusViewController: SheetViewController {
     private var timer: Timer?
     private var end: Date?
     private var done = false
+    private let stars = CAEmitterLayer()
 
     init(index: Int, origin: CGPoint) {
         self.index = index
@@ -48,7 +49,7 @@ final class FocusViewController: SheetViewController {
         status.numberOfLines = 2
         status.textAlignment = .center
         status.textColor = UIColor(white: 1, alpha: 0.7)
-        status.text = "Finish the session to add a planet."
+        status.text = "Доведи сессию до конца, и появится планета."
         view.addSubview(status)
 
         button.frame = CGRect(x: 40, y: view.bounds.height - 110, width: w - 80, height: 60)
@@ -56,14 +57,14 @@ final class FocusViewController: SheetViewController {
         buttonFill.frame = button.bounds
         buttonFill.layer.cornerRadius = 30
         buttonText.frame = button.bounds
-        buttonText.text = "Launch"
+        buttonText.text = "Старт"
         buttonText.font = .systemFont(ofSize: 19, weight: .bold)
-        buttonText.textColor = .white
+        buttonText.textColor = .black
         buttonText.textAlignment = .center
         button.embed(buttonFill)
         button.embed(buttonText)
         button.isAccessibilityElement = true
-        button.accessibilityLabel = "Launch"
+        button.accessibilityLabel = "Старт"
         button.action = { [weak self] in self?.buttonTapped() }
         view.addSubview(button)
         disc.enter(delay: 0.25)
@@ -77,8 +78,9 @@ final class FocusViewController: SheetViewController {
         }
         end = Date().addingTimeInterval(Double(mission.seconds))
         UIApplication.shared.isIdleTimerDisabled = true
-        status.text = "In flight. Swipe down to abort."
-        morph(title: "Abort", width: 160)
+        status.text = "В полёте. Свайп вниз, чтобы прервать."
+        morph(title: "Прервать", width: 160)
+        warp()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.update() }
     }
 
@@ -91,6 +93,29 @@ final class FocusViewController: SheetViewController {
             self.buttonFill.frame = self.button.bounds
             self.buttonText.frame = self.button.bounds
         })
+    }
+
+    private func warp() {
+        let dot = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { ctx in
+            UIColor.white.setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let cell = CAEmitterCell()
+        cell.contents = dot.cgImage
+        cell.birthRate = 30
+        cell.lifetime = 3
+        cell.velocity = 60
+        cell.yAcceleration = 0
+        cell.emissionRange = .pi * 2
+        cell.scale = 0.2
+        cell.scaleSpeed = 0.5
+        stars.emitterPosition = CGPoint(x: view.bounds.midX, y: 270)
+        stars.emitterShape = .circle
+        stars.emitterMode = .outline
+        stars.emitterSize = CGSize(width: 290, height: 290)
+        stars.emitterCells = [cell]
+        stars.beginTime = CACurrentMediaTime()
+        view.layer.insertSublayer(stars, at: 1)
     }
 
     private func update() {
@@ -108,13 +133,14 @@ final class FocusViewController: SheetViewController {
         done = true
         timer?.invalidate()
         Store.shared.add(mission: index)
-        status.text = "Planet added to your orbit."
+        status.text = "Открыта планета \(Store.shared.sessions.last?.name ?? "")"
         time.text = ""
-        morph(title: "See your orbit", width: view.bounds.width - 80)
+        morph(title: "Смотреть орбиту", width: view.bounds.width - 80)
 
         let center = CGPoint(x: view.bounds.midX, y: 270)
         burst(at: center)
-        let world = planet(150, mission.colors)
+        stars.removeFromSuperlayer()
+        let world = planet(150, seed: Store.shared.sessions.last?.seed ?? 0)
         world.center = center
         world.transform = CGAffineTransform(scaleX: 0.05, y: 0.05)
         view.addSubview(world)

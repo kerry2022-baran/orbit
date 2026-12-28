@@ -4,16 +4,15 @@ struct Mission {
     let name: String
     let detail: String
     let seconds: Int
-    let minutes: Int
     let colors: [UIColor]
 
     static let all = [
-        Mission(name: "Spark", detail: "10 seconds, a quick test flight", seconds: 10, minutes: 1,
-                colors: [UIColor(hex: 0xFFB36B), UIColor(hex: 0xFF4F8B)]),
-        Mission(name: "Deep dive", detail: "25 minutes of one thing", seconds: 1500, minutes: 25,
-                colors: [UIColor(hex: 0x5CF2D6), UIColor(hex: 0x3A7BFF)]),
-        Mission(name: "Long haul", detail: "50 minutes, phone face down", seconds: 3000, minutes: 50,
-                colors: [UIColor(hex: 0xC18CFF), UIColor(hex: 0x5B3DF5)])
+        Mission(name: "Искра", detail: "10 секунд, пробный полёт", seconds: 10,
+                colors: [UIColor(hex: 0xFFFFFF), UIColor(hex: 0x9A9A9A)]),
+        Mission(name: "Погружение", detail: "25 минут на одно дело", seconds: 1500,
+                colors: [UIColor(hex: 0xF2F2F2), UIColor(hex: 0x6E6E6E)]),
+        Mission(name: "Дальний рейс", detail: "50 минут без телефона", seconds: 3000,
+                colors: [UIColor(hex: 0xDADADA), UIColor(hex: 0x555555)])
     ]
 }
 
@@ -24,7 +23,7 @@ struct Session: Codable {
 
 final class Store {
     static let shared = Store()
-    private let key = "orbit.sessions"
+    private let key = "orbit.v2.sessions"
     private(set) var sessions: [Session] = []
 
     private init() {
@@ -32,12 +31,6 @@ final class Store {
            let saved = try? JSONDecoder().decode([Session].self, from: data) {
             sessions = saved
         } else {
-            // Sample history for the first launch: (mission, days ago)
-            let sample = [(1, 6), (2, 5), (1, 4), (1, 3), (2, 2), (1, 1)]
-            sessions = sample.map {
-                Session(mission: $0.0, date: Date().addingTimeInterval(Double(-$0.1) * 86400))
-            }
-            save()
         }
     }
 
@@ -46,15 +39,15 @@ final class Store {
         save()
     }
 
-    var totalMinutes: Int { return sessions.reduce(0) { $0 + Mission.all[$1.mission].minutes } }
+    var totalSeconds: Int { return sessions.reduce(0) { $0 + Mission.all[$1.mission].seconds } }
 
-    /// Minutes per day, oldest first, ending today.
-    var week: [(day: Date, minutes: Int)] {
+    /// Seconds per day, oldest first, ending today.
+    var week: [(day: Date, seconds: Int)] {
         let cal = Calendar.current
         return (0..<7).reversed().map { ago in
             let day = cal.date(byAdding: .day, value: -ago, to: Date()) ?? Date()
             let total = sessions.filter { cal.isDate($0.date, inSameDayAs: day) }
-                .reduce(0) { $0 + Mission.all[$1.mission].minutes }
+                .reduce(0) { $0 + Mission.all[$1.mission].seconds }
             return (day, total)
         }
     }
@@ -64,4 +57,44 @@ final class Store {
             UserDefaults.standard.set(data, forKey: key)
         }
     }
+}
+
+extension Session {
+    var seed: Int { return Int(date.timeIntervalSince1970) }
+    var name: String {
+        let names = ["Вега", "Орион", "Лира", "Кассини", "Селена", "Нокс", "Арго", "Тея"]
+        return "\(names[seed / 7 % names.count])-\(100 + seed % 900)"
+    }
+    var kind: String { return ["Каменная планета", "Газовый гигант", "Планета с кольцами"][seed % 3] }
+}
+
+extension Store {
+    var streak: Int {
+        let cal = Calendar.current
+        let days = Set(sessions.map { cal.startOfDay(for: $0.date) })
+        var day = cal.startOfDay(for: Date())
+        if !days.contains(day) { day = cal.date(byAdding: .day, value: -1, to: day) ?? day }
+        var count = 0
+        while days.contains(day) {
+            count += 1
+            day = cal.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        return count
+    }
+    var rank: String {
+        switch totalSeconds / 60 {
+        case ..<25: return "Кадет"
+        case ..<150: return "Пилот"
+        case ..<500: return "Капитан"
+        default: return "Командор"
+        }
+    }
+}
+
+/// Exact focused time, never rounded up.
+func durationText(_ seconds: Int) -> String {
+    if seconds == 0 { return "0 мин" }
+    if seconds < 60 { return "\(seconds) сек" }
+    let rest = seconds % 60
+    return rest == 0 ? "\(seconds / 60) мин" : "\(seconds / 60) мин \(rest) сек"
 }

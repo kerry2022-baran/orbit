@@ -15,6 +15,9 @@ targets:
       - FocusViewController.swift
       - LogViewController.swift
       - LaunchScreen.storyboard
+      - PlanetViewController.swift
+      - Icon60@2x.png
+      - Icon60@3x.png
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.orbit

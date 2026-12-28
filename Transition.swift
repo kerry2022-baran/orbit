@@ -97,7 +97,7 @@ class SheetViewController: UIViewController, UIViewControllerTransitioningDelega
         let close = PressControl(frame: CGRect(x: view.bounds.width - 64, y: 32, width: 44, height: 44))
         close.embed(makeLabel("✕", 20, .semibold, frame: close.bounds))
         (close.subviews.first as? UILabel)?.textAlignment = .center
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = "Закрыть"
         close.isAccessibilityElement = true
         close.action = { [weak self] in self?.dismiss(animated: true) }
         view.addSubview(close)
